@@ -81,6 +81,24 @@ export default function App() {
 
   const sample = summary.source.toUpperCase().includes('DEMO');
 
+  useEffect(() => {
+    const elements = document.querySelectorAll<HTMLElement>('.scroll-reveal');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      elements.forEach((element) => element.classList.add('is-visible'));
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('lumen-theme', theme); } catch { /* storage unavailable */ } }, [theme]);
 
   return (
@@ -107,7 +125,7 @@ export default function App() {
         </header>
 
         <div className="page">
-          <section className="page-heading">
+          <section className="page-heading scroll-reveal">
             <div>
               <div className="kicker">ENERGY REPORT <span>·</span> RESIDENTIAL</div>
               <h1>Energy overview</h1>
@@ -118,9 +136,9 @@ export default function App() {
             </button>
           </section>
 
-          {sample && <div className="data-notice"><span>i</span><div><strong>Preview data</strong> — These readings are illustrative, not connected to a live meter.</div></div>}
+          {sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Preview data</strong> — These readings are illustrative, not connected to a live meter.</div></div>}
 
-          <section className="kpi-row" aria-label="Energy summary">
+          <section className="kpi-row scroll-reveal" aria-label="Energy summary">
             <article className="kpi kpi-primary">
               <div className="kpi-label"><span>Today's consumption</span><Bolt size={16}/></div>
               <div className="kpi-value">{summary.today_kwh.toFixed(1)} <small>kWh</small></div>
@@ -138,7 +156,7 @@ export default function App() {
             </article>
           </section>
 
-          <section className="analysis-grid">
+          <section className="analysis-grid scroll-reveal">
             <article className="surface usage-panel" id="usage">
               <div className="surface-heading">
                 <div><h2>Daily consumption</h2><p>Sample week · kilowatt-hours</p></div>
@@ -170,7 +188,7 @@ export default function App() {
             </article>
           </section>
 
-          <section className="bottom-grid">
+          <section className="bottom-grid scroll-reveal">
             <article className="surface insight-panel">
               <div className="insight-heading"><span className="insight-symbol"><Leaf size={17}/></span><div><div className="kicker">NEXT STEP</div><h2>Establish your baseline</h2></div></div>
               <p>Record a few meter readings over time. A consistent baseline makes changes in consumption easier to identify.</p>
@@ -182,7 +200,7 @@ export default function App() {
               <dl><div><dt>Source</dt><dd>{summary.source}</dd></div><div><dt>Meter connection</dt><dd>Not connected</dd></div><div><dt>Tariff</dt><dd>Not configured</dd></div></dl>
             </article>
           </section>
-          <footer className="page-footer"><span>LUMEN Energy Intelligence</span><span>Clear data. Better energy decisions.</span></footer>
+          <footer className="page-footer scroll-reveal"><span>LUMEN Energy Intelligence</span><span>Clear data. Better energy decisions.</span></footer>
         </div>
       </main>
     </div>
