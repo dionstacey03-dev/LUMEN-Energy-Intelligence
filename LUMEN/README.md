@@ -44,11 +44,12 @@ $meter.id
 
 Set `DEFAULT_SITE_ID` to the returned `$site.id`. Restart FastAPI so the dashboard summary is scoped to this site.
 
-The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through a required idempotency key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
+The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through a required idempotency key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
 
 ## Starter scope
 - Energy overview UI with demo KPIs and trend/category visualizations
 - FastAPI health and demo/database-backed summary endpoint
+- API-key-protected site/meter provisioning: `POST /api/v1/sites` and `POST /api/v1/meters`
 - API-key-protected site/meter provisioning: `POST /api/v1/sites` and `POST /api/v1/meters`
 - API-key-protected `POST /api/v1/energy/readings` for idempotent ingestion
 - API-key-protected `GET /api/v1/energy/readings?meter_id=...` with date filters and bounded results
