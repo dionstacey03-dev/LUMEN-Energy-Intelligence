@@ -90,6 +90,7 @@ def test_readings_endpoint_returns_404_for_unknown_meter(client: TestClient):
 def test_readings_endpoint_rejects_reversed_date_range(client: TestClient):
     response = client.get(
         "/api/v1/energy/readings",
+        headers={"X-Ingestion-Key": "test-secret"},
         params={
             "meter_id": client.meter_id,
             "start": "2026-12-03T00:00:00Z",
