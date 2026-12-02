@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import Session
 
 from app.database import get_optional_db
@@ -13,7 +14,7 @@ from app.models import Base, EnergyReading, Meter, Site
 
 @pytest.fixture
 def summary_client(monkeypatch):
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     now = datetime.now(timezone.utc)
     with Session(engine) as session:
