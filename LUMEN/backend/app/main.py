@@ -1,20 +1,31 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+from hmac import compare_digest
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import get_db, get_optional_db
 from app.models import EnergyReading, Meter
-from app.schemas import EnergyReadingPage
+from app.schemas import (
+    EnergyReadingIn,
+    EnergyReadingIngestResult,
+    EnergyReadingPage,
+)
 
 
 class Settings(BaseSettings):
     app_env: str = "development"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    ingestion_api_key: str | None = None
+    reporting_timezone: str = "Asia/Colombo"
+    energy_rate_lkr_per_kwh: Decimal | None = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
@@ -27,16 +38,63 @@ allowed_origins = [
 
 app = FastAPI(
     title="LUMEN Energy Intelligence API",
-    version="0.2.0",
-    description="Energy analytics API. Demo summary values are illustrative; reading history is database-backed.",
+    version="0.3.0",
+    description="Energy analytics API. Demo summary values are illustrative; configured readings are database-backed.",
 )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Ingestion-Key"],
 )
+
+
+def require_ingestion_key(
+    supplied_key: Annotated[str | None, Header(alias="X-Ingestion-Key")] = None,
+) -> None:
+    expected_key = (settings.ingestion_api_key or "").strip()
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Reading ingestion is disabled. Configure INGESTION_API_KEY.",
+        )
+    if supplied_key is None or not compare_digest(supplied_key, expected_key):
+        raise HTTPException(status_code=401, detail="Invalid or missing ingestion API key")
+
+
+def _reading_result(reading: EnergyReading, duplicate: bool) -> EnergyReadingIngestResult:
+    return EnergyReadingIngestResult(
+        id=reading.id,
+        meter_id=reading.meter_id,
+        recorded_at=reading.recorded_at,
+        value_kwh=reading.value_kwh,
+        source=reading.source,
+        duplicate=duplicate,
+    )
+
+
+def _same_reading(existing: EnergyReading, incoming: EnergyReadingIn) -> bool:
+    existing_time = existing.recorded_at
+    if existing_time.tzinfo is None:
+        existing_time = existing_time.replace(tzinfo=timezone.utc)
+    incoming_time = incoming.recorded_at.astimezone(timezone.utc)
+    return (
+        existing.meter_id == incoming.meter_id
+        and existing_time.astimezone(timezone.utc) == incoming_time
+        and existing.value_kwh == incoming.value_kwh
+        and existing.source == incoming.source
+    )
+
+
+def _sum_between(db: Session, start: datetime, end: datetime) -> Decimal:
+    value = db.scalar(
+        select(func.coalesce(func.sum(EnergyReading.value_kwh), 0)).where(
+            EnergyReading.recorded_at >= start,
+            EnergyReading.recorded_at < end,
+        )
+    )
+    return Decimal(str(value or 0))
 
 
 @app.get("/health", tags=["system"])
@@ -45,14 +103,124 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/v1/energy/summary", tags=["energy"])
-def energy_summary() -> dict[str, float | str]:
+def energy_summary(
+    db: Annotated[Session | None, Depends(get_optional_db)],
+) -> dict[str, float | str | bool | None]:
+    if db is None:
+        return {
+            "today_kwh": 18.4,
+            "month_kwh": 426.8,
+            "estimated_cost": 12450,
+            "cost_estimate_available": True,
+            "change_percent": -8.2,
+            "source": "DEMO DATA",
+        }
+
+    try:
+        zone = ZoneInfo(settings.reporting_timezone)
+    except ZoneInfoNotFoundError as exc:
+        raise HTTPException(status_code=500, detail="Invalid REPORTING_TIMEZONE setting") from exc
+
+    now_local = datetime.now(zone)
+    today_start = datetime.combine(now_local.date(), time.min, tzinfo=zone)
+    tomorrow_start = today_start + timedelta(days=1)
+    month_start_date = now_local.date().replace(day=1)
+    month_start = datetime.combine(month_start_date, time.min, tzinfo=zone)
+    next_month_date = (
+        date(month_start_date.year + 1, 1, 1)
+        if month_start_date.month == 12
+        else date(month_start_date.year, month_start_date.month + 1, 1)
+    )
+    next_month_start = datetime.combine(next_month_date, time.min, tzinfo=zone)
+    previous_month_date = (
+        date(month_start_date.year - 1, 12, 1)
+        if month_start_date.month == 1
+        else date(month_start_date.year, month_start_date.month - 1, 1)
+    )
+    previous_month_start = datetime.combine(previous_month_date, time.min, tzinfo=zone)
+
+    today_kwh = _sum_between(db, today_start, tomorrow_start)
+    month_kwh = _sum_between(db, month_start, next_month_start)
+    previous_month_kwh = _sum_between(db, previous_month_start, month_start)
+    change_percent = (
+        float((month_kwh - previous_month_kwh) / previous_month_kwh * 100)
+        if previous_month_kwh > 0
+        else 0.0
+    )
+    rate = settings.energy_rate_lkr_per_kwh
+    estimated_cost = float((month_kwh * rate).quantize(Decimal("0.01"))) if rate is not None else None
+
     return {
-        "today_kwh": 18.4,
-        "month_kwh": 426.8,
-        "estimated_cost": 12450,
-        "change_percent": -8.2,
-        "source": "DEMO DATA",
+        "today_kwh": float(today_kwh),
+        "month_kwh": float(month_kwh),
+        "estimated_cost": estimated_cost,
+        "cost_estimate_available": rate is not None,
+        "change_percent": round(change_percent, 1),
+        "source": "DATABASE",
     }
+
+
+@app.post(
+    "/api/v1/energy/readings",
+    response_model=EnergyReadingIngestResult,
+    status_code=201,
+    tags=["energy"],
+    summary="Submit a meter reading using a protected ingestion key",
+)
+def ingest_energy_reading(
+    payload: EnergyReadingIn,
+    response: Response,
+    db: Annotated[Session, Depends(get_db)],
+    _authorized: Annotated[None, Depends(require_ingestion_key)],
+) -> EnergyReadingIngestResult:
+    meter = db.get(Meter, payload.meter_id)
+    if meter is None:
+        raise HTTPException(status_code=404, detail="Meter not found")
+    if not meter.is_active:
+        raise HTTPException(status_code=409, detail="Meter is inactive")
+
+    existing_key = db.scalar(
+        select(EnergyReading).where(EnergyReading.ingestion_key == payload.ingestion_key)
+    )
+    if existing_key is not None:
+        if _same_reading(existing_key, payload):
+            response.status_code = 200
+            return _reading_result(existing_key, duplicate=True)
+        raise HTTPException(status_code=409, detail="ingestion_key already belongs to a different reading")
+
+    reading = EnergyReading(
+        meter_id=payload.meter_id,
+        recorded_at=payload.recorded_at.astimezone(timezone.utc),
+        value_kwh=payload.value_kwh,
+        source=payload.source,
+        ingestion_key=payload.ingestion_key,
+    )
+    db.add(reading)
+    try:
+        db.commit()
+        db.refresh(reading)
+    except IntegrityError as exc:
+        db.rollback()
+        existing_key = db.scalar(
+            select(EnergyReading).where(EnergyReading.ingestion_key == payload.ingestion_key)
+        )
+        if existing_key is not None and _same_reading(existing_key, payload):
+            response.status_code = 200
+            return _reading_result(existing_key, duplicate=True)
+        timestamp_reading = db.scalar(
+            select(EnergyReading).where(
+                EnergyReading.meter_id == payload.meter_id,
+                EnergyReading.recorded_at == payload.recorded_at.astimezone(timezone.utc),
+            )
+        )
+        if timestamp_reading is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A reading already exists for this meter and timestamp",
+            ) from exc
+        raise HTTPException(status_code=409, detail="Reading conflicts with an existing record") from exc
+
+    return _reading_result(reading, duplicate=False)
 
 
 @app.get(
@@ -64,6 +232,7 @@ def energy_summary() -> dict[str, float | str]:
 def list_energy_readings(
     meter_id: Annotated[str, Query(min_length=1, max_length=36)],
     db: Annotated[Session, Depends(get_db)],
+    _authorized: Annotated[None, Depends(require_ingestion_key)],
     start: datetime | None = None,
     end: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
