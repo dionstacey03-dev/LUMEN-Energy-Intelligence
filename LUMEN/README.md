@@ -30,7 +30,7 @@ To prepare a PostgreSQL or Neon database:
 2. Run `backend/migrations/001_initial_energy_schema.sql` in your database SQL editor.
 3. Keep the connection string private; never commit `.env`.
 4. Configure `INGESTION_API_KEY` with a strong random secret before enabling reading ingestion or history access. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-5. Set `REPORTING_TIMEZONE=Asia/Colombo` (or your site's timezone). Optionally uncomment `ENERGY_RATE_LKR_PER_KWH` with a verified flat rate; leave it commented to disable cost estimates.
+5. The site timezone is used for reporting periods by default. Optionally set `REPORTING_TIMEZONE` to override it globally. Uncomment `ENERGY_RATE_LKR_PER_KWH` only with a verified flat rate; leave it commented to disable cost estimates.
 6. Start the backend and provision a site and meter using the protected setup endpoints below. Put the returned site ID in `DEFAULT_SITE_ID` in `.env`, then restart the backend.
 
 Provisioning (replace the example key and copy the returned IDs):
