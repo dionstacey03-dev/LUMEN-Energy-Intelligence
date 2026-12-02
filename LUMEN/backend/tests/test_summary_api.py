@@ -91,3 +91,34 @@ def test_summary_requires_site_scope_when_database_is_enabled(
     monkeypatch.setattr(settings, "default_site_id", None)
     response = summary_client.get("/api/v1/energy/summary")
     assert response.status_code == 503
+
+
+def test_dashboard_history_returns_site_scoped_daily_totals_without_ingestion_key(
+    summary_client: TestClient,
+):
+    response = summary_client.get("/api/v1/energy/dashboard/history", params={"days": 7})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "DATABASE"
+    assert body["days"] == 7
+    assert len(body["items"]) == 7
+    # The fixture's 4.25 kWh reading belongs to the configured site; the
+    # separate site's 100 kWh reading must never leak into this response.
+    assert sum(item["kwh"] for item in body["items"]) == pytest.approx(4.25)
+
+
+def test_dashboard_history_requires_configured_site_scope(
+    summary_client: TestClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "default_site_id", None)
+    response = summary_client.get("/api/v1/energy/dashboard/history")
+
+    assert response.status_code == 503
+
+
+def test_dashboard_history_rejects_out_of_range_days(summary_client: TestClient):
+    response = summary_client.get("/api/v1/energy/dashboard/history", params={"days": 32})
+
+    assert response.status_code == 422
