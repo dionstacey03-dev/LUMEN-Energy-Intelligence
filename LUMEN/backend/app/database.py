@@ -2,6 +2,7 @@ from collections.abc import Generator
 import os
 
 from fastapi import HTTPException
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -24,7 +25,12 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-_database_url = os.getenv("DATABASE_URL", "").strip()
+class DatabaseSettings(BaseSettings):
+    database_url: str | None = None
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+_database_url = (DatabaseSettings().database_url or os.getenv("DATABASE_URL", "")).strip()
 engine = create_engine_from_url(_database_url) if _database_url else None
 SessionLocal = create_session_factory(engine) if engine is not None else None
 
