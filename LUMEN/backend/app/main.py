@@ -274,7 +274,7 @@ def dashboard_energy_history(
 
     items = [
         {"date": (first_day + timedelta(days=index)).isoformat(),
-         "kwh": float(totals.get(first_day + __import__("datetime").timedelta(days=index), Decimal("0")))}
+         "kwh": float(totals.get(first_day + timedelta(days=index), Decimal("0")))}
         for index in range(days)
     ]
     return {"items": items, "days": days, "site_id": site.id, "source": "DATABASE"}
