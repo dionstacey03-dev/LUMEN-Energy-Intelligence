@@ -1,9 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  Activity, ArrowDownRight, ArrowUpRight, BatteryCharging, Bell, Bolt,
-  ChevronDown, CloudSun, Gauge, Leaf, LayoutDashboard, Lightbulb,
-  Settings2, Sparkles, Zap,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Zap } from 'lucide-react';
 
 type Summary = {
   today_kwh: number;
@@ -21,70 +17,172 @@ const demo: Summary = {
   source: 'DEMO DATA',
 };
 
-const trend = [36, 51, 43, 68, 57, 77, 61, 48, 70, 85, 62, 72];
+const week = [
+  { day: 'Mon', value: 21.6 },
+  { day: 'Tue', value: 17.8 },
+  { day: 'Wed', value: 24.2 },
+  { day: 'Thu', value: 19.4 },
+  { day: 'Fri', value: 16.9 },
+  { day: 'Sat', value: 22.1 },
+  { day: 'Sun', value: 18.4 },
+];
+
+const categories = [
+  { name: 'Cooling & ventilation', value: 34, color: 'green' },
+  { name: 'Kitchen appliances', value: 26, color: 'blue' },
+  { name: 'Lighting', value: 18, color: 'amber' },
+  { name: 'Other loads', value: 22, color: 'slate' },
+];
 
 function isSummary(value: unknown): value is Summary {
   if (typeof value !== 'object' || value === null) return false;
   const data = value as Record<string, unknown>;
-  return (
-    typeof data.today_kwh === 'number' && Number.isFinite(data.today_kwh) &&
+  return typeof data.today_kwh === 'number' && Number.isFinite(data.today_kwh) &&
     typeof data.month_kwh === 'number' && Number.isFinite(data.month_kwh) &&
     typeof data.estimated_cost === 'number' && Number.isFinite(data.estimated_cost) &&
     typeof data.change_percent === 'number' && Number.isFinite(data.change_percent) &&
-    typeof data.source === 'string'
-  );
+    typeof data.source === 'string';
 }
 
 export default function App() {
-  const [s, setS] = useState<Summary>(demo);
-  const [status, setStatus] = useState('checking');
+  const [summary, setSummary] = useState<Summary>(demo);
+  const [status, setStatus] = useState('Checking connection');
+  const [refreshing, setRefreshing] = useState(false);
   const api = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+  async function loadSummary(signal?: AbortSignal) {
+    setRefreshing(true);
+    try {
+      const response = await fetch(`${api}/api/v1/energy/summary`, {
+        signal,
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`Energy API returned HTTP ${response.status}`);
+      const payload: unknown = await response.json();
+      if (!isSummary(payload)) throw new Error('Energy API returned an invalid summary payload');
+      setSummary(payload);
+      setStatus(payload.source.toUpperCase().includes('DEMO') ? 'Sample data' : 'Connected');
+    } catch (error) {
+      if (signal?.aborted) return;
+      console.warn('LUMEN summary unavailable; showing sample data.', error);
+      setSummary(demo);
+      setStatus('Sample data · API unavailable');
+    } finally {
+      if (!signal?.aborted) setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-
-    async function loadSummary() {
-      try {
-        const response = await fetch(`${api}/api/v1/energy/summary`, {
-          signal: controller.signal,
-          headers: { Accept: 'application/json' },
-        });
-        if (!response.ok) {
-          throw new Error(`Energy API returned HTTP ${response.status}`);
-        }
-
-        const payload: unknown = await response.json();
-        if (!isSummary(payload)) {
-          throw new Error('Energy API returned an invalid summary payload');
-        }
-
-        setS(payload);
-        setStatus(payload.source.toUpperCase().includes('DEMO') ? 'Demo data' : 'API connected');
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        console.warn('LUMEN could not load the energy summary; showing demo data.', error);
-        setS(demo);
-        setStatus('Demo mode · API unavailable');
-      }
-    }
-
-    void loadSummary();
+    void loadSummary(controller.signal);
     return () => controller.abort();
   }, [api]);
 
-  return <div className="shell"><aside className="sidebar"><div className="brand"><div className="mark"><Zap fill="currentColor"/></div><div><b>LUMEN</b><small>ENERGY INTELLIGENCE</small></div></div><div className="site">● &nbsp; Riverside Residence <ChevronDown size={14}/></div><label>WORKSPACE</label><nav><a className="active"><LayoutDashboard/> Overview</a><a><Activity/> Energy usage</a><a><BatteryCharging/> Devices</a><a><Leaf/> Sustainability</a><a><Lightbulb/> Insights <span className="count">3</span></a></nav><div className="side-bottom"><a><Settings2/> Settings</a><div className="profile"><span>DS</span><div><b>Dion Stacey</b><small>Personal workspace</small></div></div></div></aside>
-<main><header><span>Workspace / <b>Overview</b></span><div className="head-right"><i/> {status} <button aria-label="Notifications"><Bell/></button><span className="avatar">DS</span></div></header><section className="content"><div className="welcome"><div><small className="eyebrow">● ENERGY OVERVIEW <em>{s.source}</em></small><h1>Good evening, Dion<span>.</span></h1><p>Your energy story, clearly illuminated.</p></div><button className="period">Last 30 days <ChevronDown/></button></div>
-<section className="hero"><div className="hero-copy"><small><Sparkles/> YOUR ENERGY SNAPSHOT</small><h2>Make every<br/>watt <em>count.</em></h2><p>Small changes in everyday usage can make a meaningful difference over time.</p><button>Explore energy insights <ArrowUpRight/></button></div><div className="energy-orb"><div className="orb-ring one"/><div className="orb-ring two"/><div className="orb-core"><Zap size={50} fill="currentColor"/></div><span className="float f1"><Bolt/> Efficient usage</span><span className="float f2"><Leaf/> Lower footprint</span></div><footer><span>● Smart energy dashboard</span><span>Designed for clarity, built for better habits</span></footer></section>
-<div className="section-head"><div><h3>At a glance</h3><p>Key metrics from your energy activity</p></div><small>DEMO SNAPSHOT</small></div><section className="metrics"><Metric icon={<Zap/>} label="Today's usage" value={`${s.today_kwh.toFixed(1)} kWh`} note="Compared with yesterday" change={`${Math.abs(s.change_percent)}%`} down/><Metric icon={<Activity/>} label="This month" value={`${s.month_kwh.toFixed(1)} kWh`} note="Monthly consumption" change="MTD"/><Metric icon={<Gauge/>} label="Estimated cost" value={`LKR ${s.estimated_cost.toLocaleString()}`} note="Illustrative estimate" change="EST."/></section>
-<section className="grid"><article className="panel"><div className="panel-head"><div><h3>Energy consumption</h3><p>Usage pattern across the selected period</p></div><button>Weekly <ChevronDown/></button></div><div className="chart-summary"><span>● Consumption <small>kWh</small></span><b>426.8 <small>kWh</small></b></div><div className="chart"><div className="axis"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="plot"><div className="lines"><i/><i/><i/><i/><i/></div><div className="bars">{trend.map((v,i)=><div className="bar-wrap" key={i}><div className="bar" style={{height:`${v}%`}}/><small>{['M','T','W','T','F','S','S','M','T','W','T','F'][i]}</small></div>)}</div></div></div><div className="chart-foot"><span><ArrowDownRight/> 8.2% less than previous period</span><small>Sample visualization · not meter data</small></div></article>
-<article className="panel categories"><div className="panel-head"><div><h3>Usage by category</h3><p>Where energy goes</p></div><button>···</button></div><div className="donut-wrap"><div className="donut"><div><b>100%</b><small>sample mix</small></div></div></div><div className="legend"><Legend c="teal" label="Cooling & ventilation" v="34%"/><Legend c="blue" label="Kitchen appliances" v="26%"/><Legend c="violet" label="Lighting" v="18%"/><Legend c="gold" label="Other devices" v="22%"/></div></article></section>
-<section className="insight"><div className="insight-icon"><CloudSun/></div><div><small>✦ LUMEN INSIGHT <em>DEMO</em></small><h3>Build your energy baseline first.</h3><p>Connect a meter or enter readings to turn sample charts into meaningful personal trends.</p></div><button>How to connect <ArrowUpRight/></button></section><div className="bottom"><span>© 2026 LUMEN Energy Intelligence</span><span>Clear data. Better energy decisions.</span></div></section></main></div>
-}
+  const sample = summary.source.toUpperCase().includes('DEMO');
 
-function Metric({icon,label,value,note,change,down}:{icon:ReactNode;label:string;value:string;note:string;change:string;down?:boolean}) {
-  return <article className="metric"><div className="metric-top"><span>{icon}</span><em className={down?'good':''}>{down?<ArrowDownRight/>:<ArrowUpRight/>}{change}</em></div><p>{label}</p><strong>{value}</strong><small>{note}</small></article>;
-}
+  return (
+    <div className="app-frame">
+      <aside className="rail">
+        <a className="wordmark" href="#" aria-label="LUMEN home"><span className="brand-mark"><Zap size={19} fill="currentColor" /></span><span>LUMEN<small>ENERGY INTELLIGENCE</small></span></a>
+        <div className="rail-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          <a className="nav-active" href="#overview"><LayoutDashboard size={17}/> Overview</a>
+          <a href="#usage"><Activity size={17}/> Usage</a>
+          <a href="#sustainability"><Leaf size={17}/> Sustainability</a>
+        </nav>
+        <div className="rail-bottom">
+          <a href="#about"><CircleHelp size={17}/> About this data</a>
+          <a href="#settings"><Settings2 size={17}/> Settings <span className="planned">Soon</span></a>
+          <div className="rail-foot">LUMEN <span>v0.1 · Preview</span></div>
+        </div>
+      </aside>
 
-function Legend({c,label,v}:{c:string;label:string;v:string}) {
-  return <div className="legend-row"><i className={c}/><span>{label}</span><b>{v}</b></div>;
+      <main id="overview">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+          <div className="connection"><span className={sample ? 'status-dot demo' : 'status-dot'} />{status}</div>
+        </header>
+
+        <div className="page">
+          <section className="page-heading">
+            <div>
+              <div className="kicker">ENERGY REPORT <span>·</span> RESIDENTIAL</div>
+              <h1>Energy overview</h1>
+              <p>Understand consumption across your home.</p>
+            </div>
+            <button className="refresh" onClick={() => void loadSummary()} disabled={refreshing}>
+              <RefreshCw size={15} className={refreshing ? 'spin' : ''}/> Refresh data
+            </button>
+          </section>
+
+          {sample && <div className="data-notice"><span>i</span><div><strong>Preview data</strong> — These readings are illustrative, not connected to a live meter.</div></div>}
+
+          <section className="kpi-row" aria-label="Energy summary">
+            <article className="kpi kpi-primary">
+              <div className="kpi-label"><span>Today's consumption</span><Bolt size={16}/></div>
+              <div className="kpi-value">{summary.today_kwh.toFixed(1)} <small>kWh</small></div>
+              <div className="kpi-foot"><span className="trend-good"><ArrowDownRight size={14}/>{Math.abs(summary.change_percent).toFixed(1)}%</span><span>vs. previous day</span></div>
+            </article>
+            <article className="kpi">
+              <div className="kpi-label"><span>Month to date</span><Activity size={16}/></div>
+              <div className="kpi-value">{summary.month_kwh.toFixed(1)} <small>kWh</small></div>
+              <div className="kpi-foot"><span>Accumulated consumption</span></div>
+            </article>
+            <article className="kpi">
+              <div className="kpi-label"><span>Estimated cost</span><span className="currency">LKR</span></div>
+              <div className="kpi-value cost">{summary.estimated_cost.toLocaleString('en-LK')}</div>
+              <div className="kpi-foot"><span>Indicative only · tariff not verified</span></div>
+            </article>
+          </section>
+
+          <section className="analysis-grid">
+            <article className="surface usage-panel" id="usage">
+              <div className="surface-heading">
+                <div><h2>Daily consumption</h2><p>Sample week · kilowatt-hours</p></div>
+                <button className="period-select" aria-label="Selected period">Last 7 days <ChevronDown size={14}/></button>
+              </div>
+              <div className="chart-total"><strong>{summary.month_kwh.toFixed(1)} <small>kWh</small></strong><span>Month to date</span></div>
+              <div className="bar-chart" role="img" aria-label="Illustrative daily consumption for seven days">
+                <div className="chart-guides"><span>30</span><span>20</span><span>10</span><span>0</span></div>
+                <div className="chart-columns">
+                  {week.map((item, index) => <div className={index === 6 ? 'chart-column selected' : 'chart-column'} key={item.day}>
+                    <span className="bar-value">{item.value.toFixed(1)}</span>
+                    <div className="column-track"><div className="column-bar" style={{ height: `${(item.value / 30) * 100}%` }}/></div>
+                    <span className="day-label">{item.day}</span>
+                  </div>)}
+                </div>
+              </div>
+              <div className="chart-caption"><span><i/> Daily use</span><span>Sample visualization · not meter readings</span></div>
+            </article>
+
+            <article className="surface breakdown-panel" id="sustainability">
+              <div className="surface-heading"><div><h2>Consumption mix</h2><p>Illustrative category split</p></div></div>
+              <div className="mix-total"><strong>100<span>%</span></strong><small>Sample distribution</small></div>
+              <div className="mix-bars">
+                {categories.map(item => <div className="mix-item" key={item.name}>
+                  <div className="mix-label"><span><i className={item.color}/>{item.name}</span><strong>{item.value}%</strong></div>
+                  <div className="mix-track"><div className={item.color} style={{ width: `${item.value}%` }}/></div>
+                </div>)}
+              </div>
+              <p className="mix-note">Category values are placeholders until a meter or appliance-level data source is connected.</p>
+            </article>
+          </section>
+
+          <section className="bottom-grid">
+            <article className="surface insight-panel">
+              <div className="insight-heading"><span className="insight-symbol"><Leaf size={17}/></span><div><div className="kicker">NEXT STEP</div><h2>Establish your baseline</h2></div></div>
+              <p>Record a few meter readings over time. A consistent baseline makes changes in consumption easier to identify.</p>
+              <a href="#about">How LUMEN uses data <span>↗</span></a>
+            </article>
+            <article className="surface data-panel" id="about">
+              <div className="kicker">DATA QUALITY</div>
+              <h2>What these numbers mean</h2>
+              <dl><div><dt>Source</dt><dd>{summary.source}</dd></div><div><dt>Meter connection</dt><dd>Not connected</dd></div><div><dt>Tariff</dt><dd>Not configured</dd></div></dl>
+            </article>
+          </section>
+          <footer className="page-footer"><span>LUMEN Energy Intelligence</span><span>Clear data. Better energy decisions.</span></footer>
+        </div>
+      </main>
+    </div>
+  );
 }
