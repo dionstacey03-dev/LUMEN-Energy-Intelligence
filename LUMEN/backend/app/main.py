@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from hmac import compare_digest
 from typing import Annotated
@@ -249,9 +249,9 @@ def dashboard_energy_history(
         raise HTTPException(status_code=500, detail="Invalid REPORTING_TIMEZONE setting") from exc
 
     today = datetime.now(zone).date()
-    first_day = today - __import__("datetime").timedelta(days=days - 1)
+    first_day = today - timedelta(days=days - 1)
     start = datetime.combine(first_day, time.min, tzinfo=zone).astimezone(timezone.utc)
-    end = datetime.combine(today + __import__("datetime").timedelta(days=1), time.min, tzinfo=zone).astimezone(timezone.utc)
+    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=zone).astimezone(timezone.utc)
 
     rows = db.execute(
         select(EnergyReading.recorded_at, EnergyReading.value_kwh)
@@ -273,7 +273,7 @@ def dashboard_energy_history(
         totals[local_day] = totals.get(local_day, Decimal("0")) + Decimal(str(value_kwh))
 
     items = [
-        {"date": (first_day + __import__("datetime").timedelta(days=index)).isoformat(),
+        {"date": (first_day + timedelta(days=index)).isoformat(),
          "kwh": float(totals.get(first_day + __import__("datetime").timedelta(days=index), Decimal("0")))}
         for index in range(days)
     ]
