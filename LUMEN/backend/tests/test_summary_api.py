@@ -31,12 +31,14 @@ def summary_client(monkeypatch):
             ingestion_key="summary-test-current",
         ))
         session.commit()
+        site_id = site.id
 
     def override_db():
         with Session(engine) as session:
             yield session
 
     app.dependency_overrides[get_optional_db] = override_db
+    monkeypatch.setattr(settings, "default_site_id", site_id)
     monkeypatch.setattr(settings, "energy_rate_lkr_per_kwh", None)
     with TestClient(app) as client:
         yield client
