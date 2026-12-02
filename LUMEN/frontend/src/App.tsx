@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Zap } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Zap } from 'lucide-react';
 
 type Summary = {
   today_kwh: number;
@@ -50,7 +50,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const api = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
-  async function loadSummary(signal?: AbortSignal) {
+  const loadSummary = useCallback(async (signal?: AbortSignal) => {
     setRefreshing(true);
     try {
       const response = await fetch(`${api}/api/v1/energy/summary`, {
@@ -70,13 +70,13 @@ export default function App() {
     } finally {
       if (!signal?.aborted) setRefreshing(false);
     }
-  }
+  }, [api]);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadSummary(controller.signal);
     return () => controller.abort();
-  }, [api]);
+  }, [loadSummary]);
 
   const sample = summary.source.toUpperCase().includes('DEMO');
 
@@ -146,7 +146,6 @@ export default function App() {
                 <div className="chart-guides"><span>30</span><span>20</span><span>10</span><span>0</span></div>
                 <div className="chart-columns">
                   {week.map((item, index) => <div className={index === 6 ? 'chart-column selected' : 'chart-column'} key={item.day}>
-                    <span className="bar-value">{item.value.toFixed(1)}</span>
                     <div className="column-track"><div className="column-bar" style={{ height: `${(item.value / 30) * 100}%` }}/></div>
                     <span className="day-label">{item.day}</span>
                   </div>)}
