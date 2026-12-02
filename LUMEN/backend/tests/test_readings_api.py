@@ -54,6 +54,11 @@ def client(monkeypatch):
     engine.dispose()
 
 
+def test_readings_endpoint_requires_api_key(client: TestClient):
+    response = client.get("/api/v1/energy/readings", params={"meter_id": client.meter_id})
+    assert response.status_code == 401
+
+
 def test_readings_endpoint_returns_meter_history_in_time_order(client: TestClient):
     response = client.get("/api/v1/energy/readings", headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"}, params={"meter_id": client.meter_id})
 
