@@ -29,7 +29,7 @@ jobs:
         run: npm run build
 
   backend:
-    name: Backend API smoke tests
+    name: Backend API and data tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -62,7 +62,6 @@ jobs:
           assert body["source"] == "DEMO DATA"
           assert body["today_kwh"] > 0
           assert body["month_kwh"] > 0
-
-      - name: Test energy data models
-        run: python -m pytest -q tests
           PY
+      - name: Test energy data models and database
+        run: python -m pytest -q tests
