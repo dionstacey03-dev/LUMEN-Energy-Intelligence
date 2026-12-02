@@ -23,7 +23,7 @@ npm run dev
 
 ## Persistent data foundation
 
-The backend now includes SQLAlchemy models for sites, electricity meters and energy readings, plus an optional PostgreSQL/Neon session factory. The summary endpoint uses stored readings when PostgreSQL is configured, and falls back to clearly labelled demo values when persistence is unavailable. The trend/category charts are still sample visuals.
+The backend now includes SQLAlchemy models for sites, electricity meters and energy readings, plus an optional PostgreSQL/Neon session factory. The summary endpoint uses stored readings when PostgreSQL and `DEFAULT_SITE_ID` are configured, and falls back to clearly labelled demo values when persistence is unavailable or the site scope is not configured. The trend/category charts are still sample visuals.
 
 To prepare a PostgreSQL or Neon database:
 1. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` to your private connection string.
@@ -40,16 +40,17 @@ $site = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/sites -
 $site.id
 $meter = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/meters -Headers $headers -ContentType "application/json" -Body (@{site_id=$site.id;label="Main meter"} | ConvertTo-Json)
 $meter.id
+$reading = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/energy/readings -Headers $headers -ContentType "application/json" -Body (@{meter_id=$meter.id;recorded_at=(Get-Date).ToUniversalTime().ToString("o");value_kwh="1.2500";source="manual";ingestion_key=[guid]::NewGuid().ToString()} | ConvertTo-Json)
+$reading
 ```
 
 Set `DEFAULT_SITE_ID` to the returned `$site.id`. Restart FastAPI so the dashboard summary is scoped to this site.
 
-The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through a required idempotency key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
+The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through a required idempotency key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
 
 ## Starter scope
 - Energy overview UI with demo KPIs and trend/category visualizations
 - FastAPI health and demo/database-backed summary endpoint
-- API-key-protected site/meter provisioning: `POST /api/v1/sites` and `POST /api/v1/meters`
 - API-key-protected site/meter provisioning: `POST /api/v1/sites` and `POST /api/v1/meters`
 - API-key-protected `POST /api/v1/energy/readings` for idempotent ingestion
 - API-key-protected `GET /api/v1/energy/readings?meter_id=...` with date filters and bounded results
@@ -60,7 +61,6 @@ The schema enforces non-negative readings, unique meter labels within a site, an
 ## Roadmap
 - Choose data source: manual readings, supported smart meter/IoT, or simulated telemetry
 - PostgreSQL schema for sites, meters and readings
-- Authentication and site-level access
 - User authentication and site-level authorization (required before public deployment)
 - Real tariff engine for applicable utility/tiered tariff rules (current estimate is only an optional flat rate)
 - Real historical charts, filters and alerts
