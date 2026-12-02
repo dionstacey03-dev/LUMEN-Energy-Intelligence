@@ -29,7 +29,7 @@ def ingest_client(monkeypatch):
             yield session
 
     app.dependency_overrides[get_db] = override_db
-    monkeypatch.setattr(settings, "ingestion_api_key", "test-secret")
+    monkeypatch.setattr(settings, "ingestion_api_key", "test-secret-for-unit-tests-that-is-long-enough-123456")
     with TestClient(app) as client:
         client.meter_id = meter_id
         yield client
@@ -57,7 +57,7 @@ def test_ingestion_rejects_missing_api_key(ingest_client: TestClient):
 def test_ingestion_persists_reading_with_valid_key(ingest_client: TestClient):
     response = ingest_client.post(
         "/api/v1/energy/readings",
-        headers={"X-Ingestion-Key": "test-secret"},
+        headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"},
         json=payload(ingest_client),
     )
     assert response.status_code == 201
@@ -66,7 +66,7 @@ def test_ingestion_persists_reading_with_valid_key(ingest_client: TestClient):
 
 
 def test_ingestion_is_idempotent_for_same_key_and_payload(ingest_client: TestClient):
-    headers = {"X-Ingestion-Key": "test-secret"}
+    headers = {"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"}
     data = payload(ingest_client)
     first = ingest_client.post("/api/v1/energy/readings", headers=headers, json=data)
     second = ingest_client.post("/api/v1/energy/readings", headers=headers, json=data)
@@ -77,7 +77,7 @@ def test_ingestion_is_idempotent_for_same_key_and_payload(ingest_client: TestCli
 
 
 def test_ingestion_rejects_reusing_key_for_different_reading(ingest_client: TestClient):
-    headers = {"X-Ingestion-Key": "test-secret"}
+    headers = {"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"}
     data = payload(ingest_client)
     ingest_client.post("/api/v1/energy/readings", headers=headers, json=data)
     conflict = ingest_client.post(
@@ -91,7 +91,7 @@ def test_ingestion_rejects_reusing_key_for_different_reading(ingest_client: Test
 def test_ingestion_rejects_negative_energy(ingest_client: TestClient):
     response = ingest_client.post(
         "/api/v1/energy/readings",
-        headers={"X-Ingestion-Key": "test-secret"},
+        headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"},
         json=payload(ingest_client, value_kwh="-0.5"),
     )
     assert response.status_code == 422
@@ -100,7 +100,7 @@ def test_ingestion_rejects_negative_energy(ingest_client: TestClient):
 def test_ingestion_rejects_unknown_meter(ingest_client: TestClient):
     response = ingest_client.post(
         "/api/v1/energy/readings",
-        headers={"X-Ingestion-Key": "test-secret"},
+        headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"},
         json=payload(ingest_client, meter_id="unknown"),
     )
     assert response.status_code == 404
