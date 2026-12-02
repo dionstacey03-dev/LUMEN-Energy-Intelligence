@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     ingestion_api_key: str | None = None
     default_site_id: str | None = None
-    reporting_timezone: str = "Asia/Colombo"
+    reporting_timezone: str | None = None
     energy_rate_lkr_per_kwh: Decimal | None = Field(default=None, ge=0)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -179,11 +179,12 @@ def energy_summary(
             status_code=503,
             detail="Database summary requires DEFAULT_SITE_ID to scope readings to one site.",
         )
-    if db.get(Site, settings.default_site_id) is None:
+    site = db.get(Site, settings.default_site_id)
+    if site is None:
         raise HTTPException(status_code=503, detail="DEFAULT_SITE_ID does not match an existing site")
 
     try:
-        zone = ZoneInfo(settings.reporting_timezone)
+        zone = ZoneInfo(settings.reporting_timezone or site.timezone)
     except ZoneInfoNotFoundError as exc:
         raise HTTPException(status_code=500, detail="Invalid REPORTING_TIMEZONE setting") from exc
 
