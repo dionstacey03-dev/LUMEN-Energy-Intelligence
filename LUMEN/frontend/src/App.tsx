@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Sun, Moon, Zap } from 'lucide-react';
+import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Sun, Moon, ArrowUpRight, Zap } from 'lucide-react';
 
 type Summary = {
   today_kwh: number;
@@ -146,7 +146,7 @@ export default function App() {
             <article className="kpi kpi-primary">
               <div className="kpi-label"><span>Today's consumption</span><Bolt size={16}/></div>
               <div className="kpi-value">{summary.today_kwh.toFixed(1)} <small>kWh</small></div>
-              <div className="kpi-foot"><span className="trend-good"><ArrowDownRight size={14}/>{Math.abs(summary.change_percent).toFixed(1)}%</span><span>vs. previous day</span></div>
+              <div className="kpi-foot"><span className={summary.change_percent <= 0 ? "trend-good" : "trend-bad"}>{summary.change_percent <= 0 ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>} {Math.abs(summary.change_percent).toFixed(1)}%</span><span>vs. prior month-to-date</span></div>
             </article>
             <article className="kpi">
               <div className="kpi-label"><span>Month to date</span><Activity size={16}/></div>
