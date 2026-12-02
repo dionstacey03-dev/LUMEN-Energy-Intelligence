@@ -61,7 +61,7 @@ def test_readings_endpoint_returns_meter_history_in_time_order(client: TestClien
     body = response.json()
     assert body["meter_id"] == client.meter_id
     assert body["count"] == 2
-    assert [item["value_kwh"] for item in body["items"]] == [1.25, 2.5]
+    assert [float(item["value_kwh"]) for item in body["items"]] == [1.25, 2.5]
 
 
 def test_readings_endpoint_applies_date_filter_and_limit(client: TestClient):
@@ -77,7 +77,7 @@ def test_readings_endpoint_applies_date_filter_and_limit(client: TestClient):
 
     assert response.status_code == 200
     assert response.json()["count"] == 1
-    assert response.json()["items"][0]["value_kwh"] == 2.5
+    assert float(response.json()["items"][0]["value_kwh"]) == 2.5
 
 
 def test_readings_endpoint_returns_404_for_unknown_meter(client: TestClient):
