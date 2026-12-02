@@ -435,3 +435,5 @@ html[data-theme='dark'] .period-select {
   letter-spacing: -.2px;
   color: var(--muted);
 }
+
+.trend-bad { display: inline-flex; align-items: center; gap: 2px; color: #b45b4f; font-weight: 700; }
