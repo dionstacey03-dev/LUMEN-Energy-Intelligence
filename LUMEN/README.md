@@ -23,7 +23,7 @@ npm run dev
 
 ## Persistent data foundation
 
-The backend now includes SQLAlchemy models for sites, electricity meters and energy readings, plus an optional PostgreSQL/Neon session factory. The summary endpoint uses stored readings when PostgreSQL and `DEFAULT_SITE_ID` are configured, and falls back to clearly labelled demo values when persistence is unavailable or the site scope is not configured. The trend/category charts are still sample visuals.
+The backend now includes SQLAlchemy models for sites, electricity meters and energy readings, plus an optional PostgreSQL/Neon session factory. The summary endpoint uses stored readings when PostgreSQL and `DEFAULT_SITE_ID` are configured, and falls back to clearly labelled demo values when persistence is unavailable or the site scope is not configured. The daily chart now uses the read-only `GET /api/v1/energy/dashboard/history?days=7` aggregate endpoint when the database is configured. It returns daily totals for `DEFAULT_SITE_ID` only and does not expose the ingestion key. This endpoint is intentionally a dashboard read endpoint; until user authentication and site authorization are implemented, only use it with non-sensitive/demo site data. The category chart remains illustrative because ordinary meter readings do not identify appliance categories.
 
 To prepare a PostgreSQL or Neon database:
 1. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` to your private connection string.
