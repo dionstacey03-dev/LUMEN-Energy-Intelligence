@@ -4,7 +4,8 @@ import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDa
 type Summary = {
   today_kwh: number;
   month_kwh: number;
-  estimated_cost: number;
+  estimated_cost: number | null;
+  cost_estimate_available: boolean;
   change_percent: number;
   source: string;
 };
@@ -13,6 +14,7 @@ const demo: Summary = {
   today_kwh: 18.4,
   month_kwh: 426.8,
   estimated_cost: 12450,
+  cost_estimate_available: true,
   change_percent: -8.2,
   source: 'DEMO DATA',
 };
@@ -39,7 +41,8 @@ function isSummary(value: unknown): value is Summary {
   const data = value as Record<string, unknown>;
   return typeof data.today_kwh === 'number' && Number.isFinite(data.today_kwh) &&
     typeof data.month_kwh === 'number' && Number.isFinite(data.month_kwh) &&
-    typeof data.estimated_cost === 'number' && Number.isFinite(data.estimated_cost) &&
+    (data.estimated_cost === null || (typeof data.estimated_cost === 'number' && Number.isFinite(data.estimated_cost))) &&
+    typeof data.cost_estimate_available === 'boolean' &&
     typeof data.change_percent === 'number' && Number.isFinite(data.change_percent) &&
     typeof data.source === 'string';
 }
@@ -137,6 +140,7 @@ export default function App() {
           </section>
 
           {sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Preview data</strong> — These readings are illustrative, not connected to a live meter.</div></div>}
+          {!sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Database summary</strong> — KPI values use saved meter readings. The trend and category charts are still sample visuals.</div></div>}
 
           <section className="kpi-row scroll-reveal" aria-label="Energy summary">
             <article className="kpi kpi-primary">
@@ -151,8 +155,8 @@ export default function App() {
             </article>
             <article className="kpi">
               <div className="kpi-label"><span>Estimated cost</span><span className="currency">LKR</span></div>
-              <div className="kpi-value cost">{summary.estimated_cost.toLocaleString('en-LK')}</div>
-              <div className="kpi-foot"><span>Indicative only · tariff not verified</span></div>
+              <div className="kpi-value cost">{summary.cost_estimate_available && summary.estimated_cost !== null ? summary.estimated_cost.toLocaleString('en-LK') : <span className="cost-unavailable">Set tariff</span>}</div>
+              <div className="kpi-foot"><span>{summary.cost_estimate_available ? (sample ? "Illustrative demo estimate" : "Calculated using configured flat rate") : "Configure LKR per kWh rate"}</span></div>
             </article>
           </section>
 
