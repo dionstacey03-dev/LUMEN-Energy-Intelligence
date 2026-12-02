@@ -1,0 +1,69 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.database import get_optional_db
+from app.main import app, settings
+from app.models import Base, EnergyReading, Meter, Site
+
+
+@pytest.fixture
+def summary_client(monkeypatch):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as session:
+        site = Site(name="Summary site", timezone="Asia/Colombo")
+        session.add(site)
+        session.flush()
+        meter = Meter(site_id=site.id, label="Summary meter", meter_type="electricity", unit="kWh")
+        session.add(meter)
+        session.flush()
+        session.add(EnergyReading(
+            meter_id=meter.id,
+            recorded_at=now,
+            value_kwh=Decimal("4.2500"),
+            source="manual",
+            ingestion_key="summary-test-current",
+        ))
+        session.commit()
+
+    def override_db():
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_optional_db] = override_db
+    monkeypatch.setattr(settings, "energy_rate_lkr_per_kwh", None)
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def test_summary_uses_database_readings_and_does_not_invent_tariff(summary_client: TestClient):
+    response = summary_client.get("/api/v1/energy/summary")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "DATABASE"
+    assert body["today_kwh"] == pytest.approx(4.25)
+    assert body["month_kwh"] == pytest.approx(4.25)
+    assert body["estimated_cost"] is None
+    assert body["cost_estimate_available"] is False
+
+
+def test_summary_calculates_cost_only_when_rate_is_configured(
+    summary_client: TestClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "energy_rate_lkr_per_kwh", Decimal("50.00"))
+
+    response = summary_client.get("/api/v1/energy/summary")
+
+    assert response.status_code == 200
+    assert response.json()["estimated_cost"] == pytest.approx(212.5)
+    assert response.json()["cost_estimate_available"] is True
