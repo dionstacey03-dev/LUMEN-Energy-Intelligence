@@ -47,3 +47,15 @@ def get_db() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+def get_optional_db() -> Generator[Session | None, None, None]:
+    """Yield a session when persistence is configured; otherwise yield None."""
+    if SessionLocal is None:
+        yield None
+        return
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
