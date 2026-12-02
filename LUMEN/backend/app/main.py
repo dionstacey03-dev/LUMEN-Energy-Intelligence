@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +26,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     ingestion_api_key: str | None = None
     reporting_timezone: str = "Asia/Colombo"
-    energy_rate_lkr_per_kwh: Decimal | None = None
+    energy_rate_lkr_per_kwh: Decimal | None = Field(default=None, ge=0)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
@@ -123,7 +124,6 @@ def energy_summary(
 
     now_local = datetime.now(zone)
     today_start = datetime.combine(now_local.date(), time.min, tzinfo=zone)
-    tomorrow_start = today_start + timedelta(days=1)
     month_start_date = now_local.date().replace(day=1)
     month_start = datetime.combine(month_start_date, time.min, tzinfo=zone)
     next_month_date = (
@@ -139,9 +139,12 @@ def energy_summary(
     )
     previous_month_start = datetime.combine(previous_month_date, time.min, tzinfo=zone)
 
-    today_kwh = _sum_between(db, today_start, tomorrow_start)
-    month_kwh = _sum_between(db, month_start, next_month_start)
-    previous_month_kwh = _sum_between(db, previous_month_start, month_start)
+    now_utc = now_local.astimezone(timezone.utc)
+    today_kwh = _sum_between(db, today_start, now_utc)
+    month_kwh = _sum_between(db, month_start, now_utc)
+    elapsed_month = now_local - month_start
+    previous_period_end = previous_month_start + elapsed_month
+    previous_month_kwh = _sum_between(db, previous_month_start, previous_period_end)
     change_percent = (
         float((month_kwh - previous_month_kwh) / previous_month_kwh * 100)
         if previous_month_kwh > 0
