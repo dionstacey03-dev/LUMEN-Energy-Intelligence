@@ -30,6 +30,19 @@ def summary_client(monkeypatch):
             source="manual",
             ingestion_key="summary-test-current",
         ))
+        other_site = Site(name="Other site", timezone="Asia/Colombo")
+        session.add(other_site)
+        session.flush()
+        other_meter = Meter(site_id=other_site.id, label="Other meter", meter_type="electricity", unit="kWh")
+        session.add(other_meter)
+        session.flush()
+        session.add(EnergyReading(
+            meter_id=other_meter.id,
+            recorded_at=now,
+            value_kwh=Decimal("100.0000"),
+            source="manual",
+            ingestion_key="summary-test-other-site",
+        ))
         session.commit()
         site_id = site.id
 
@@ -69,3 +82,12 @@ def test_summary_calculates_cost_only_when_rate_is_configured(
     assert response.status_code == 200
     assert response.json()["estimated_cost"] == pytest.approx(212.5)
     assert response.json()["cost_estimate_available"] is True
+
+
+def test_summary_requires_site_scope_when_database_is_enabled(
+    summary_client: TestClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "default_site_id", None)
+    response = summary_client.get("/api/v1/energy/summary")
+    assert response.status_code == 503
