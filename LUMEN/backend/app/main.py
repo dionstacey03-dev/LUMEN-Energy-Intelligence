@@ -1,4 +1,5 @@
-from datetime import date, datetime, time, timedelta, timezone
+from calendar import monthrange
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from hmac import compare_digest
 from typing import Annotated
@@ -55,10 +56,10 @@ def require_ingestion_key(
     supplied_key: Annotated[str | None, Header(alias="X-Ingestion-Key")] = None,
 ) -> None:
     expected_key = (settings.ingestion_api_key or "").strip()
-    if not expected_key:
+    if len(expected_key) < 32 or expected_key.lower().startswith("replace-"):
         raise HTTPException(
             status_code=503,
-            detail="Reading ingestion is disabled. Configure INGESTION_API_KEY.",
+            detail="Reading access is disabled. Configure a strong INGESTION_API_KEY (at least 32 characters).",
         )
     if supplied_key is None or not compare_digest(supplied_key, expected_key):
         raise HTTPException(status_code=401, detail="Invalid or missing ingestion API key")
@@ -136,8 +137,14 @@ def energy_summary(
     now_utc = now_local.astimezone(timezone.utc)
     today_kwh = _sum_between(db, today_start, now_utc)
     month_kwh = _sum_between(db, month_start, now_utc)
-    elapsed_month = now_local - month_start
-    previous_period_end = previous_month_start + elapsed_month
+    previous_day = min(
+        now_local.day,
+        monthrange(previous_month_date.year, previous_month_date.month)[1],
+    )
+    previous_period_end = datetime.combine(
+        previous_month_date.replace(day=previous_day),
+        now_local.timetz(),
+    )
     previous_month_kwh = _sum_between(db, previous_month_start, previous_period_end)
     change_percent = (
         float((month_kwh - previous_month_kwh) / previous_month_kwh * 100)
@@ -234,6 +241,10 @@ def list_energy_readings(
     end: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
 ) -> EnergyReadingPage:
+    if start is not None and start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    if end is not None and end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="start must be before or equal to end")
 
@@ -243,13 +254,9 @@ def list_energy_readings(
 
     statement = select(EnergyReading).where(EnergyReading.meter_id == meter_id)
     if start is not None:
-        if start.tzinfo is None:
-            start = start.replace(tzinfo=timezone.utc)
-        statement = statement.where(EnergyReading.recorded_at >= start)
+        statement = statement.where(EnergyReading.recorded_at >= start.astimezone(timezone.utc))
     if end is not None:
-        if end.tzinfo is None:
-            end = end.replace(tzinfo=timezone.utc)
-        statement = statement.where(EnergyReading.recorded_at <= end)
+        statement = statement.where(EnergyReading.recorded_at <= end.astimezone(timezone.utc))
 
     statement = statement.order_by(EnergyReading.recorded_at.asc()).limit(limit)
     readings = list(db.scalars(statement).all())
