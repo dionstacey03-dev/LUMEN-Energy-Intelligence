@@ -21,6 +21,17 @@ npm install
 npm run dev
 ```
 
+## Persistent data foundation
+
+The backend now includes SQLAlchemy models for sites, electricity meters and energy readings, plus an optional PostgreSQL/Neon session factory. The starter API still returns clearly labelled demo summary values until the readings API is connected.
+
+To prepare a PostgreSQL or Neon database:
+1. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` to your private connection string.
+2. Run `backend/migrations/001_initial_energy_schema.sql` in your database SQL editor.
+3. Keep the connection string private; never commit `.env`.
+
+The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through an optional ingestion key. It does not yet include authentication or live meter ingestion.
+
 ## Starter scope
 - Energy overview UI with demo KPIs and trend/category visualizations
 - FastAPI health and summary endpoints
