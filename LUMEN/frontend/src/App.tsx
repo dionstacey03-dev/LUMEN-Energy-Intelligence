@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Sun, Moon, ArrowUpRight, Zap } from 'lucide-react';
 
+type DailyPoint = { date: string; kwh: number };
+
 type Summary = {
   today_kwh: number;
   month_kwh: number;
@@ -49,6 +51,7 @@ function isSummary(value: unknown): value is Summary {
 
 export default function App() {
   const [summary, setSummary] = useState<Summary>(demo);
+  const [history, setHistory] = useState<DailyPoint[] | null>(null);
   const [status, setStatus] = useState('Checking connection');
   const [refreshing, setRefreshing] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => { try { return localStorage.getItem('lumen-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } });
@@ -65,11 +68,39 @@ export default function App() {
       const payload: unknown = await response.json();
       if (!isSummary(payload)) throw new Error('Energy API returned an invalid summary payload');
       setSummary(payload);
-      setStatus(payload.source.toUpperCase().includes('DEMO') ? 'Sample data' : 'Connected');
+      if (payload.source.toUpperCase().includes('DEMO')) {
+        setHistory(null);
+        setStatus('Sample data');
+      } else {
+        try {
+          const historyResponse = await fetch(`${api}/api/v1/energy/dashboard/history?days=7`, {
+            signal,
+            headers: { Accept: 'application/json' },
+          });
+          if (!historyResponse.ok) throw new Error(`History API returned HTTP ${historyResponse.status}`);
+          const historyPayload: unknown = await historyResponse.json();
+          if (typeof historyPayload !== 'object' || historyPayload === null || !Array.isArray((historyPayload as { items?: unknown }).items)) {
+            throw new Error('History API returned an invalid payload');
+          }
+          const items = (historyPayload as { items: unknown[] }).items;
+          const validItems = items.filter((item): item is DailyPoint => typeof item === 'object' && item !== null &&
+            typeof (item as DailyPoint).date === 'string' &&
+            typeof (item as DailyPoint).kwh === 'number' && Number.isFinite((item as DailyPoint).kwh));
+          if (validItems.length !== 7) throw new Error('History API returned an incomplete seven-day series');
+          setHistory(validItems);
+          setStatus('Connected · live readings');
+        } catch (historyError) {
+          if (signal?.aborted) return;
+          console.warn('LUMEN history unavailable.', historyError);
+          setHistory(null);
+          setStatus('Connected · history unavailable');
+        }
+      }
     } catch (error) {
       if (signal?.aborted) return;
       console.warn('LUMEN summary unavailable; showing sample data.', error);
       setSummary(demo);
+      setHistory(null);
       setStatus('Sample data · API unavailable');
     } finally {
       if (!signal?.aborted) setRefreshing(false);
@@ -83,6 +114,10 @@ export default function App() {
   }, [loadSummary]);
 
   const sample = summary.source.toUpperCase().includes('DEMO');
+  const chartItems = sample ? week.map((item, index) => ({ date: item.day, kwh: item.value, label: item.day, key: item.day })) :
+    (history ?? []).map((item) => ({ date: item.date, kwh: item.kwh, label: new Intl.DateTimeFormat('en-LK', { weekday: 'short' }).format(new Date(`${item.date}T12:00:00`)), key: item.date }));
+  const chartMax = Math.max(10, Math.ceil(Math.max(...chartItems.map((item) => item.kwh), 0) / 10) * 10);
+  const chartGuides = [chartMax, Math.round(chartMax * 2 / 3), Math.round(chartMax / 3), 0];
 
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLElement>('.scroll-reveal');
@@ -163,20 +198,20 @@ export default function App() {
           <section className="analysis-grid scroll-reveal">
             <article className="surface usage-panel" id="usage">
               <div className="surface-heading">
-                <div><h2>Daily consumption</h2><p>Sample week · kilowatt-hours</p></div>
-                <button className="period-select" aria-label="Selected period">Last 7 days <ChevronDown size={14}/></button>
+                <div><h2>Daily consumption</h2><p>{sample ? 'Sample week · kilowatt-hours' : 'Last 7 days · kilowatt-hours'}</p></div>
+                <span className="period-select">Last 7 days <ChevronDown size={14}/></span>
               </div>
               <div className="chart-total"><strong>{summary.month_kwh.toFixed(1)} <small>kWh</small></strong><span>Month to date</span></div>
-              <div className="bar-chart" role="img" aria-label="Illustrative daily consumption for seven days">
-                <div className="chart-guides"><span>30</span><span>20</span><span>10</span><span>0</span></div>
+              {chartItems.length > 0 ? <div className="bar-chart" role="img" aria-label={sample ? 'Illustrative daily consumption for seven days' : 'Daily consumption from saved meter readings for the last seven days'}>
+                <div className="chart-guides">{chartGuides.map((value, index) => <span key={index}>{value}</span>)}</div>
                 <div className="chart-columns">
-                  {week.map((item, index) => <div className={index === 6 ? 'chart-column selected' : 'chart-column'} key={item.day}>
-                    <div className="column-track"><div className="column-bar" style={{ height: `${(item.value / 30) * 100}%` }}/></div>
-                    <span className="day-label">{item.day}</span>
+                  {chartItems.map((item, index) => <div className={index === chartItems.length - 1 ? 'chart-column selected' : 'chart-column'} key={item.key} title={`${item.date}: ${item.kwh.toFixed(2)} kWh`}>
+                    <div className="column-track"><div className="column-bar" style={{ height: `${Math.min(100, (item.kwh / chartMax) * 100)}%` }}/></div>
+                    <span className="day-label">{item.label}</span>
                   </div>)}
                 </div>
-              </div>
-              <div className="chart-caption"><span><i/> Daily use</span><span>Sample visualization · not meter readings</span></div>
+              </div> : <p className="history-empty">No saved readings for the selected period.</p>}
+              <div className="chart-caption"><span><i/> Daily use</span><span>{sample ? 'Sample visualization · not meter readings' : history ? 'Saved meter readings · site-scoped' : 'History could not be loaded'}</span></div>
             </article>
 
             <article className="surface breakdown-panel" id="sustainability">
