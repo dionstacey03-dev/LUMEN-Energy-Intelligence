@@ -46,7 +46,7 @@ def client(monkeypatch):
 
     app.dependency_overrides[get_db] = override_db
     from app.main import settings
-    monkeypatch.setattr(settings, "ingestion_api_key", "test-secret")
+    monkeypatch.setattr(settings, "ingestion_api_key", "test-secret-for-unit-tests-that-is-long-enough-123456")
     with TestClient(app) as test_client:
         test_client.meter_id = meter_id
         yield test_client
@@ -55,7 +55,7 @@ def client(monkeypatch):
 
 
 def test_readings_endpoint_returns_meter_history_in_time_order(client: TestClient):
-    response = client.get("/api/v1/energy/readings", headers={"X-Ingestion-Key": "test-secret"}, params={"meter_id": client.meter_id})
+    response = client.get("/api/v1/energy/readings", headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"}, params={"meter_id": client.meter_id})
 
     assert response.status_code == 200
     body = response.json()
@@ -67,7 +67,7 @@ def test_readings_endpoint_returns_meter_history_in_time_order(client: TestClien
 def test_readings_endpoint_applies_date_filter_and_limit(client: TestClient):
     response = client.get(
         "/api/v1/energy/readings",
-        headers={"X-Ingestion-Key": "test-secret"},
+        headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"},
         params={
             "meter_id": client.meter_id,
             "start": "2026-12-02T00:00:00Z",
@@ -81,7 +81,7 @@ def test_readings_endpoint_applies_date_filter_and_limit(client: TestClient):
 
 
 def test_readings_endpoint_returns_404_for_unknown_meter(client: TestClient):
-    response = client.get("/api/v1/energy/readings", headers={"X-Ingestion-Key": "test-secret"}, params={"meter_id": "missing-meter"})
+    response = client.get("/api/v1/energy/readings", headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"}, params={"meter_id": "missing-meter"})
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Meter not found"
@@ -90,7 +90,7 @@ def test_readings_endpoint_returns_404_for_unknown_meter(client: TestClient):
 def test_readings_endpoint_rejects_reversed_date_range(client: TestClient):
     response = client.get(
         "/api/v1/energy/readings",
-        headers={"X-Ingestion-Key": "test-secret"},
+        headers={"X-Ingestion-Key": "test-secret-for-unit-tests-that-is-long-enough-123456"},
         params={
             "meter_id": client.meter_id,
             "start": "2026-12-03T00:00:00Z",
