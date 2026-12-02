@@ -236,7 +236,7 @@ export default function App() {
             <article className="surface data-panel" id="about">
               <div className="kicker">DATA QUALITY</div>
               <h2>What these numbers mean</h2>
-              <dl><div><dt>Source</dt><dd>{summary.source}</dd></div><div><dt>Meter connection</dt><dd>Not connected</dd></div><div><dt>Tariff</dt><dd>Not configured</dd></div></dl>
+              <dl><div><dt>Source</dt><dd>{summary.source}</dd></div><div><dt>Readings</dt><dd>{sample ? 'Demo data' : 'Database-backed'}</dd></div><div><dt>Tariff</dt><dd>{summary.cost_estimate_available ? 'Configured flat rate' : 'Not configured'}</dd></div></dl>
             </article>
           </section>
           <footer className="page-footer scroll-reveal"><span>LUMEN Energy Intelligence</span><span>Clear data. Better energy decisions.</span></footer>
