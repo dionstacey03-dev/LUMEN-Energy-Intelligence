@@ -1,6 +1,15 @@
-from fastapi import FastAPI
+from datetime import datetime, timezone
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import EnergyReading, Meter
+from app.schemas import EnergyReadingPage
 
 
 class Settings(BaseSettings):
@@ -18,8 +27,8 @@ allowed_origins = [
 
 app = FastAPI(
     title="LUMEN Energy Intelligence API",
-    version="0.1.0",
-    description="Starter API. Summary values are demo data, not live meter telemetry.",
+    version="0.2.0",
+    description="Energy analytics API. Demo summary values are illustrative; reading history is database-backed.",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -44,3 +53,43 @@ def energy_summary() -> dict[str, float | str]:
         "change_percent": -8.2,
         "source": "DEMO DATA",
     }
+
+
+@app.get(
+    "/api/v1/energy/readings",
+    response_model=EnergyReadingPage,
+    tags=["energy"],
+    summary="Read persisted energy history for a meter",
+)
+def list_energy_readings(
+    meter_id: Annotated[str, Query(min_length=1, max_length=36)],
+    db: Annotated[Session, Depends(get_db)],
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+) -> EnergyReadingPage:
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="start must be before or equal to end")
+
+    meter = db.get(Meter, meter_id)
+    if meter is None:
+        raise HTTPException(status_code=404, detail="Meter not found")
+
+    statement = select(EnergyReading).where(EnergyReading.meter_id == meter_id)
+    if start is not None:
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        statement = statement.where(EnergyReading.recorded_at >= start)
+    if end is not None:
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        statement = statement.where(EnergyReading.recorded_at <= end)
+
+    statement = statement.order_by(EnergyReading.recorded_at.asc()).limit(limit)
+    readings = list(db.scalars(statement).all())
+    return EnergyReadingPage(
+        items=readings,
+        count=len(readings),
+        meter_id=meter_id,
+        unit=meter.unit,
+    )
