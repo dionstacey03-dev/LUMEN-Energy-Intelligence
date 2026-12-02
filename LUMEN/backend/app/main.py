@@ -229,6 +229,57 @@ def energy_summary(
     }
 
 
+@app.get("/api/v1/energy/dashboard/history", tags=["energy"], summary="Read site-scoped daily energy totals for the dashboard")
+def dashboard_energy_history(
+    db: Annotated[Session | None, Depends(get_optional_db)],
+    days: Annotated[int, Query(ge=1, le=31)] = 7,
+) -> dict[str, object]:
+    """Return daily aggregate readings for the configured site; no ingestion secret is exposed."""
+    if db is None:
+        raise HTTPException(status_code=503, detail="Historical readings require a configured database")
+    if not settings.default_site_id:
+        raise HTTPException(status_code=503, detail="Dashboard history requires DEFAULT_SITE_ID")
+    site = db.get(Site, settings.default_site_id)
+    if site is None:
+        raise HTTPException(status_code=503, detail="DEFAULT_SITE_ID does not match an existing site")
+
+    try:
+        zone = ZoneInfo(settings.reporting_timezone or site.timezone)
+    except ZoneInfoNotFoundError as exc:
+        raise HTTPException(status_code=500, detail="Invalid REPORTING_TIMEZONE setting") from exc
+
+    today = datetime.now(zone).date()
+    first_day = today - __import__("datetime").timedelta(days=days - 1)
+    start = datetime.combine(first_day, time.min, tzinfo=zone).astimezone(timezone.utc)
+    end = datetime.combine(today + __import__("datetime").timedelta(days=1), time.min, tzinfo=zone).astimezone(timezone.utc)
+
+    rows = db.execute(
+        select(EnergyReading.recorded_at, EnergyReading.value_kwh)
+        .join(Meter, Meter.id == EnergyReading.meter_id)
+        .where(
+            Meter.site_id == site.id,
+            Meter.is_active.is_(True),
+            EnergyReading.recorded_at >= start,
+            EnergyReading.recorded_at < end,
+        )
+        .order_by(EnergyReading.recorded_at.asc())
+    ).all()
+
+    totals: dict[date, Decimal] = {}
+    for recorded_at, value_kwh in rows:
+        if recorded_at.tzinfo is None:
+            recorded_at = recorded_at.replace(tzinfo=timezone.utc)
+        local_day = recorded_at.astimezone(zone).date()
+        totals[local_day] = totals.get(local_day, Decimal("0")) + Decimal(str(value_kwh))
+
+    items = [
+        {"date": (first_day + __import__("datetime").timedelta(days=index)).isoformat(),
+         "kwh": float(totals.get(first_day + __import__("datetime").timedelta(days=index), Decimal("0")))}
+        for index in range(days)
+    ]
+    return {"items": items, "days": days, "site_id": site.id, "source": "DATABASE"}
+
+
 @app.post(
     "/api/v1/energy/readings",
     response_model=EnergyReadingIngestResult,
