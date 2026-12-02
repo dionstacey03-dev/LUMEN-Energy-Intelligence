@@ -427,3 +427,11 @@ html[data-theme='dark'] .period-select {
 @media (prefers-reduced-motion: reduce) {
   .rail nav a, .rail nav a svg, .rail-bottom > a { transition: none !important; }
 }
+
+.cost-unavailable {
+  display: inline-block;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -.2px;
+  color: var(--muted);
+}
