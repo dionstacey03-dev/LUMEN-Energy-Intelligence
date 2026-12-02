@@ -126,12 +126,6 @@ def energy_summary(
     today_start = datetime.combine(now_local.date(), time.min, tzinfo=zone)
     month_start_date = now_local.date().replace(day=1)
     month_start = datetime.combine(month_start_date, time.min, tzinfo=zone)
-    next_month_date = (
-        date(month_start_date.year + 1, 1, 1)
-        if month_start_date.month == 12
-        else date(month_start_date.year, month_start_date.month + 1, 1)
-    )
-    next_month_start = datetime.combine(next_month_date, time.min, tzinfo=zone)
     previous_month_date = (
         date(month_start_date.year - 1, 12, 1)
         if month_start_date.month == 1
