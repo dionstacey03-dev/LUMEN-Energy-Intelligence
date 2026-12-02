@@ -30,16 +30,29 @@ To prepare a PostgreSQL or Neon database:
 2. Run `backend/migrations/001_initial_energy_schema.sql` in your database SQL editor.
 3. Keep the connection string private; never commit `.env`.
 4. Configure `INGESTION_API_KEY` with a strong random secret before enabling reading ingestion or history access. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-5. Set `REPORTING_TIMEZONE=Asia/Colombo` (or your site's timezone). Optionally set `ENERGY_RATE_LKR_PER_KWH` to a verified flat rate; leave it blank to disable cost estimates.
+5. Set `REPORTING_TIMEZONE=Asia/Colombo` (or your site's timezone). Optionally uncomment `ENERGY_RATE_LKR_PER_KWH` with a verified flat rate; leave it commented to disable cost estimates.
+6. Start the backend and provision a site and meter using the protected setup endpoints below. Put the returned site ID in `DEFAULT_SITE_ID` in `.env`, then restart the backend.
 
-The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through an optional ingestion key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
+Provisioning (replace the example key and copy the returned IDs):
+```powershell
+$headers = @{ "X-Ingestion-Key" = "YOUR_LONG_INGESTION_KEY" }
+$site = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/sites -Headers $headers -ContentType "application/json" -Body '{"name":"Home","timezone":"Asia/Colombo"}'
+$site.id
+$meter = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/meters -Headers $headers -ContentType "application/json" -Body (@{site_id=$site.id;label="Main meter"} | ConvertTo-Json)
+$meter.id
+```
+
+Set `DEFAULT_SITE_ID` to the returned `$site.id`. Restart FastAPI so the dashboard summary is scoped to this site.
+
+The schema enforces non-negative readings, unique meter labels within a site, and duplicate-ingestion protection through a required idempotency key. The ingestion and history endpoints require the `X-Ingestion-Key` header and reject requests if the key is missing or incorrect. Ingestion requires a timezone-aware timestamp, non-negative kWh value and unique idempotency key. Repeating the same key and payload is safe; reusing a key for different data returns a conflict. Reading history supports meter ID, optional start/end timestamps and a bounded result limit. The dashboard summary is scoped by `DEFAULT_SITE_ID` and compares month-to-date against the same elapsed period in the prior month. The optional flat rate is only a simple estimate, not a utility tariff calculation. This is service-level API-key protection, not user authentication or site-level authorization; do not expose real customer data publicly until those controls are added.
 
 ## Starter scope
 - Energy overview UI with demo KPIs and trend/category visualizations
 - FastAPI health and demo/database-backed summary endpoint
+- API-key-protected site/meter provisioning: `POST /api/v1/sites` and `POST /api/v1/meters`
 - API-key-protected `POST /api/v1/energy/readings` for idempotent ingestion
 - API-key-protected `GET /api/v1/energy/readings?meter_id=...` with date filters and bounded results
-- Database-backed daily/month-to-date summary using configured reporting timezone
+- Site-scoped database summary for today and month-to-date using configured reporting timezone
 - Optional flat-rate LKR cost estimate; no cost estimate without a configured rate
 - Responsive claymorphism dashboard with light/dark theme and scroll reveal
 
