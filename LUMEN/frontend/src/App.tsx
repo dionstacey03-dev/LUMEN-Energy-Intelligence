@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Zap } from 'lucide-react';
+import { Activity, ArrowDownRight, Bolt, ChevronDown, CircleHelp, Leaf, LayoutDashboard, RefreshCw, Settings2, Sun, Moon, Zap } from 'lucide-react';
 
 type Summary = {
   today_kwh: number;
@@ -48,6 +48,7 @@ export default function App() {
   const [summary, setSummary] = useState<Summary>(demo);
   const [status, setStatus] = useState('Checking connection');
   const [refreshing, setRefreshing] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => { try { return localStorage.getItem('lumen-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } });
   const api = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
   const loadSummary = useCallback(async (signal?: AbortSignal) => {
@@ -80,8 +81,10 @@ export default function App() {
 
   const sample = summary.source.toUpperCase().includes('DEMO');
 
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('lumen-theme', theme); } catch { /* storage unavailable */ } }, [theme]);
+
   return (
-    <div className="app-frame">
+    <div className={"app-frame theme-" + theme}>
       <aside className="rail">
         <a className="wordmark" href="#" aria-label="LUMEN home"><span className="brand-mark"><Zap size={19} fill="currentColor" /></span><span>LUMEN<small>ENERGY INTELLIGENCE</small></span></a>
         <div className="rail-label">WORKSPACE</div>
@@ -100,7 +103,7 @@ export default function App() {
       <main id="overview">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
-          <div className="connection"><span className={sample ? 'status-dot demo' : 'status-dot'} />{status}</div>
+          <div className="topbar-actions"><button className="theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label="Toggle color theme">{theme === 'light' ? <Moon size={15}/> : <Sun size={15}/>}<span>{theme === 'light' ? 'Dark' : 'Light'} mode</span></button><div className="connection"><span className={sample ? 'status-dot demo' : 'status-dot'} />{status}</div></div>
         </header>
 
         <div className="page">
