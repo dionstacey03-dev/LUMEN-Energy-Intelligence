@@ -175,7 +175,7 @@ export default function App() {
           </section>
 
           {sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Preview data</strong> — These readings are illustrative, not connected to a live meter.</div></div>}
-          {!sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Database summary</strong> — KPI values use saved meter readings. The trend and category charts are still sample visuals.</div></div>}
+          {!sample && <div className="data-notice scroll-reveal"><span>i</span><div><strong>Database summary</strong> — KPI values and daily history use saved site readings when available. The category mix remains illustrative.</div></div>}
 
           <section className="kpi-row scroll-reveal" aria-label="Energy summary">
             <article className="kpi kpi-primary">
