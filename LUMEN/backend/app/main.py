@@ -14,9 +14,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db, get_optional_db
-from app.models import EnergyReading, Meter
+from app.models import EnergyReading, Meter, Site
 from app.schemas import (
     EnergyReadingIn,
+    MeterCreate,
+    MeterOut,
+    SiteCreate,
+    SiteOut,
     EnergyReadingIngestResult,
     EnergyReadingPage,
 )
@@ -26,6 +30,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     ingestion_api_key: str | None = None
+    default_site_id: str | None = None
     reporting_timezone: str = "Asia/Colombo"
     energy_rate_lkr_per_kwh: Decimal | None = Field(default=None, ge=0)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -89,9 +94,12 @@ def _same_reading(existing: EnergyReading, incoming: EnergyReadingIn) -> bool:
     )
 
 
-def _sum_between(db: Session, start: datetime, end: datetime) -> Decimal:
+def _sum_between(db: Session, start: datetime, end: datetime, site_id: str) -> Decimal:
     value = db.scalar(
-        select(func.coalesce(func.sum(EnergyReading.value_kwh), 0)).where(
+        select(func.coalesce(func.sum(EnergyReading.value_kwh), 0))
+        .join(Meter, Meter.id == EnergyReading.meter_id)
+        .where(
+            Meter.site_id == site_id,
             EnergyReading.recorded_at >= start,
             EnergyReading.recorded_at < end,
         )
@@ -102,6 +110,54 @@ def _sum_between(db: Session, start: datetime, end: datetime) -> Decimal:
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok", "app": "LUMEN", "environment": settings.app_env}
+
+
+@app.post("/api/v1/sites", response_model=SiteOut, status_code=201, tags=["setup"])
+def create_site(
+    payload: SiteCreate,
+    db: Annotated[Session, Depends(get_db)],
+    _authorized: Annotated[None, Depends(require_ingestion_key)],
+) -> SiteOut:
+    site = Site(name=payload.name.strip(), timezone=payload.timezone)
+    if not site.name:
+        raise HTTPException(status_code=422, detail="Site name cannot be blank")
+    db.add(site)
+    db.commit()
+    db.refresh(site)
+    return SiteOut(id=site.id, name=site.name, timezone=site.timezone)
+
+
+@app.post("/api/v1/meters", response_model=MeterOut, status_code=201, tags=["setup"])
+def create_meter(
+    payload: MeterCreate,
+    db: Annotated[Session, Depends(get_db)],
+    _authorized: Annotated[None, Depends(require_ingestion_key)],
+) -> MeterOut:
+    if db.get(Site, payload.site_id) is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    meter = Meter(
+        site_id=payload.site_id,
+        label=payload.label.strip(),
+        meter_type=payload.meter_type.strip(),
+        unit=payload.unit.strip(),
+    )
+    if not meter.label or not meter.meter_type or not meter.unit:
+        raise HTTPException(status_code=422, detail="Meter label, type and unit cannot be blank")
+    db.add(meter)
+    try:
+        db.commit()
+        db.refresh(meter)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Meter label already exists for this site") from exc
+    return MeterOut(
+        id=meter.id,
+        site_id=meter.site_id,
+        label=meter.label,
+        meter_type=meter.meter_type,
+        unit=meter.unit,
+        is_active=meter.is_active,
+    )
 
 
 @app.get("/api/v1/energy/summary", tags=["energy"])
@@ -117,6 +173,14 @@ def energy_summary(
             "change_percent": -8.2,
             "source": "DEMO DATA",
         }
+
+    if not settings.default_site_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Database summary requires DEFAULT_SITE_ID to scope readings to one site.",
+        )
+    if db.get(Site, settings.default_site_id) is None:
+        raise HTTPException(status_code=503, detail="DEFAULT_SITE_ID does not match an existing site")
 
     try:
         zone = ZoneInfo(settings.reporting_timezone)
@@ -135,8 +199,8 @@ def energy_summary(
     previous_month_start = datetime.combine(previous_month_date, time.min, tzinfo=zone)
 
     now_utc = now_local.astimezone(timezone.utc)
-    today_kwh = _sum_between(db, today_start, now_utc)
-    month_kwh = _sum_between(db, month_start, now_utc)
+    today_kwh = _sum_between(db, today_start, now_utc, settings.default_site_id)
+    month_kwh = _sum_between(db, month_start, now_utc, settings.default_site_id)
     previous_day = min(
         now_local.day,
         monthrange(previous_month_date.year, previous_month_date.month)[1],
@@ -145,7 +209,7 @@ def energy_summary(
         previous_month_date.replace(day=previous_day),
         now_local.timetz(),
     )
-    previous_month_kwh = _sum_between(db, previous_month_start, previous_period_end)
+    previous_month_kwh = _sum_between(db, previous_month_start, previous_period_end, settings.default_site_id)
     change_percent = (
         float((month_kwh - previous_month_kwh) / previous_month_kwh * 100)
         if previous_month_kwh > 0
