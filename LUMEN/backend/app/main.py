@@ -188,15 +188,15 @@ def energy_summary(
         raise HTTPException(status_code=500, detail="Invalid REPORTING_TIMEZONE setting") from exc
 
     now_local = datetime.now(zone)
-    today_start = datetime.combine(now_local.date(), time.min, tzinfo=zone)
+    today_start = datetime.combine(now_local.date(), time.min, tzinfo=zone).astimezone(timezone.utc)
     month_start_date = now_local.date().replace(day=1)
-    month_start = datetime.combine(month_start_date, time.min, tzinfo=zone)
+    month_start = datetime.combine(month_start_date, time.min, tzinfo=zone).astimezone(timezone.utc)
     previous_month_date = (
         date(month_start_date.year - 1, 12, 1)
         if month_start_date.month == 1
         else date(month_start_date.year, month_start_date.month - 1, 1)
     )
-    previous_month_start = datetime.combine(previous_month_date, time.min, tzinfo=zone)
+    previous_month_start = datetime.combine(previous_month_date, time.min, tzinfo=zone).astimezone(timezone.utc)
 
     now_utc = now_local.astimezone(timezone.utc)
     today_kwh = _sum_between(db, today_start, now_utc, settings.default_site_id)
@@ -208,7 +208,7 @@ def energy_summary(
     previous_period_end = datetime.combine(
         previous_month_date.replace(day=previous_day),
         now_local.timetz(),
-    )
+    ).astimezone(timezone.utc)
     previous_month_kwh = _sum_between(db, previous_month_start, previous_period_end, settings.default_site_id)
     change_percent = (
         float((month_kwh - previous_month_kwh) / previous_month_kwh * 100)
